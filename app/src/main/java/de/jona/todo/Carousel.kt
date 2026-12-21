@@ -52,6 +52,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
@@ -61,6 +62,9 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/** Höhe des Karussells im Verhältnis zur Kartenhöhe (Platz für die hinteren Karten). */
+const val CAROUSEL_HEIGHT_FACTOR = 1.22f
 
 /** Ein Eintrag im Karussell: eine Aufgabe oder eine Gewohnheit, die heute ansteht. */
 sealed interface CarouselEntry {
@@ -99,6 +103,7 @@ fun RevolverCarousel(
     today: LocalDate,
     actions: CarouselActions,
     onSwipeUp: () -> Unit,
+    cardHeight: Dp = 360.dp,
 ) {
     val n = entries.size
     // Position im Karussell: 0 = erste Karte vorne, 1 = zweite Karte vorne, ...
@@ -107,11 +112,10 @@ fun RevolverCarousel(
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cardWidth = maxWidth * 0.74f
-        val cardHeight = 360.dp
         val screen = LocalDensity.current
         val cardWidthPx = with(screen) { cardWidth.toPx() }
         val radiusPx = with(screen) { (maxWidth * 0.36f).toPx() }
-        val liftPx = with(screen) { (cardHeight * 0.5f).toPx() }
+        val liftPx = with(screen) { (cardHeight * 0.48f).toPx() }
 
         val p = position.value
         val front = Math.floorMod(p.roundToInt(), n)
@@ -129,7 +133,7 @@ fun RevolverCarousel(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(cardHeight * 1.25f)
+                    .height(cardHeight * CAROUSEL_HEIGHT_FACTOR)
                     .pointerInput(Unit) {
                         var total = 0f
                         detectVerticalDragGestures(
@@ -207,7 +211,7 @@ fun RevolverCarousel(
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 "${front + 1} von $n  ·  seitlich wischen zum Drehen",
                 style = MaterialTheme.typography.labelMedium,
@@ -274,7 +278,7 @@ fun QuotaBar(label: String, quota: Float, textColor: Color, track: Color) {
 @Composable
 private fun TaskCardContent(task: Task, today: LocalDate, actions: CarouselActions, modifier: Modifier) {
     val content = task.urgency(today).colors().third
-    Column(modifier.fillMaxSize().padding(18.dp)) {
+    Column(modifier.fillMaxSize().padding(16.dp)) {
         CardHeader(dueLabel(task, today), content, { actions.editTask(task) }, { actions.deleteTask(task) })
         Spacer(Modifier.weight(1f))
         Text(
@@ -303,14 +307,14 @@ private fun TaskCardContent(task: Task, today: LocalDate, actions: CarouselActio
         Spacer(Modifier.weight(1f))
         Button(
             onClick = { actions.completeTask(task) },
-            modifier = Modifier.fillMaxWidth().height(50.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
         ) {
             Icon(Icons.Filled.Check, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("Erledigt")
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallOutlined("+1 Tag", content, Modifier.weight(1f)) { actions.postponeTask(task) }
             // Vorziehen: nur sinnvoll, wenn die Aufgabe noch nicht heute (oder früher) fällig ist
@@ -327,7 +331,7 @@ private fun HabitCardContent(habit: Habit, today: LocalDate, actions: CarouselAc
     val streak = habit.streak(today)
     val label = if (habit.isDaily) "Gewohnheit · täglich"
     else "Gewohnheit · ${habit.doneInWeekOf(today)}/${habit.targetPerWeek} diese Woche"
-    Column(modifier.fillMaxSize().padding(18.dp)) {
+    Column(modifier.fillMaxSize().padding(16.dp)) {
         CardHeader(label, content, { actions.editHabit(habit) }, null)
         Spacer(Modifier.weight(1f))
         if (habit.anchor.isNotBlank()) {
@@ -360,14 +364,14 @@ private fun HabitCardContent(habit: Habit, today: LocalDate, actions: CarouselAc
         Spacer(Modifier.weight(1f))
         Button(
             onClick = { actions.completeHabit(habit, false) },
-            modifier = Modifier.fillMaxWidth().height(50.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
         ) {
             Icon(Icons.Filled.Check, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("Geschafft")
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (habit.mini.isNotBlank()) {
                 SmallOutlined("Mini", content, Modifier.weight(1f)) { actions.completeHabit(habit, true) }

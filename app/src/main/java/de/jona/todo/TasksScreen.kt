@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -79,9 +80,13 @@ fun TasksScreen(
     val done = store.tasks.filter { it.done }.sortedByDescending { it.history.lastOrNull()?.date }
     var toDelete by remember { mutableStateOf<Task?>(null) }
 
+    // Die Kartengröße richtet sich nach der Bildschirmhöhe, damit Kopf, Karussell und die
+    // beiden Knöpfe darunter ohne Scrollen über das untere Menü passen.
+    BoxWithConstraints(modifier.fillMaxSize()) {
+    val cardHeight = ((maxHeight - 290.dp) / CAROUSEL_HEIGHT_FACTOR).coerceIn(270.dp, 380.dp)
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item { Header(today, open) }
 
@@ -103,6 +108,7 @@ fun TasksScreen(
                         editHabit = onEditHabit,
                     ),
                     onSwipeUp = onOpenDaily,
+                    cardHeight = cardHeight,
                 )
             }
         }
@@ -111,7 +117,7 @@ fun TasksScreen(
             // Die beiden Hauptknöpfe nebeneinander, damit nichts überlappt.
             // Tagesübersicht geht alternativ mit Wisch nach oben im Karussell.
             Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp),
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FilledTonalButton(onClick = onOpenDaily, modifier = Modifier.weight(1f).height(52.dp)) {
@@ -141,6 +147,8 @@ fun TasksScreen(
         }
     }
 
+    }
+
     toDelete?.let { task ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
@@ -161,21 +169,21 @@ fun TasksScreen(
 @Composable
 private fun Header(today: LocalDate, open: List<Task>) {
     fun count(u: Urgency) = open.count { it.urgency(today) == u }
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 20.dp)) {
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp)) {
         Text(
             today.format(headerDate),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text("Deine Aufgaben", style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(12.dp))
+        Text("Deine Aufgaben", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(8.dp))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             CountChip(count(Urgency.OVERDUE), "überfällig", Red)
             CountChip(count(Urgency.TODAY), "heute", Amber)
-            CountChip(count(Urgency.WEEK), "diese Woche", YellowDeep)
+            CountChip(count(Urgency.WEEK), "Woche", YellowDeep)
             CountChip(count(Urgency.LATER), "später", Green)
         }
     }
@@ -184,10 +192,10 @@ private fun Header(today: LocalDate, open: List<Task>) {
 @Composable
 private fun CountChip(count: Int, label: String, color: Color) {
     Surface(shape = CircleShape, color = color.copy(alpha = 0.14f)) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-            Spacer(Modifier.width(6.dp))
-            Text("$count $label", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.width(5.dp))
+            Text("$count $label", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
