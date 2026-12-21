@@ -83,10 +83,10 @@ fun RevolverCarousel(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cardWidth = maxWidth * 0.72f
         val cardHeight = 330.dp
-        val density = LocalDensity.current
-        val cardWidthPx = with(density) { cardWidth.toPx() }
-        val radiusPx = with(density) { (maxWidth * 0.36f).toPx() }
-        val liftPx = with(density) { (cardHeight * 0.5f).toPx() }
+        val screen = LocalDensity.current
+        val cardWidthPx = with(screen) { cardWidth.toPx() }
+        val radiusPx = with(screen) { (maxWidth * 0.36f).toPx() }
+        val liftPx = with(screen) { (cardHeight * 0.5f).toPx() }
 
         val p = position.value
         val front = Math.floorMod(p.roundToInt(), n)
