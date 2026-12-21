@@ -101,7 +101,7 @@ fun SettingsScreen(store: Store, settings: AppSettings, modifier: Modifier = Mod
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 96.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Einstellungen", style = MaterialTheme.typography.displaySmall)

@@ -73,17 +73,22 @@ object Reminders {
             ReminderKind.DAILY -> {
                 val dueNow = open.filter { it.daysLeft(today) <= 0 }
                 val daily = DailyStore.get(context).items.filter { !it.isDoneOn(today) }
-                if (dueNow.isEmpty() && daily.isEmpty()) return null
+                val habits = HabitStore.get(context).habits.filter { it.isOpenToday(today) }
+                if (dueNow.isEmpty() && daily.isEmpty() && habits.isEmpty()) return null
                 val lines = dueNow.map { (if (it.daysLeft(today) < 0) "⚠️ " else "• ") + it.title } +
+                    habits.map { "🔥 ${it.name}" + if (it.anchor.isNotBlank()) " (wenn: ${it.anchor})" else "" } +
                     daily.map { "☐ ${it.name}" }
-                "Heute: ${dueNow.size} Aufgaben, ${daily.size} tägliche Punkte" to lines
+                "Heute: ${dueNow.size} Aufgaben, ${habits.size} Gewohnheiten" to lines
             }
             ReminderKind.WEEKLY -> {
                 val week = open.filter { it.daysLeft(today) in 1..7 }
-                if (week.isEmpty()) return null
+                // Neustart-Effekt: Montag ist ein guter Moment für eine neue Gewohnheit
+                val building = HabitStore.get(context).building().size
+                val freshStart = if (building < 2) listOf("🌱 Neue Woche: guter Moment für eine neue Gewohnheit") else emptyList()
+                if (week.isEmpty() && freshStart.isEmpty()) return null
                 val lines = week.map {
                     it.due.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN) + ": " + it.title
-                }
+                } + freshStart
                 "Deine nächste Woche: ${week.size} Aufgaben" to lines
             }
             ReminderKind.OVERDUE -> {

@@ -38,17 +38,17 @@ private val shortDate = DateTimeFormatter.ofPattern("dd.MM.")
 
 /** Übersicht aller wiederkehrenden Aufgaben mit Streak, Rekord und Verlauf (wie ein Habit Tracker). */
 @Composable
-fun StreaksScreen(store: Store, modifier: Modifier = Modifier) {
+fun StreaksScreen(store: Store, modifier: Modifier = Modifier, showHeader: Boolean = true) {
     val today = LocalDate.now()
     val repeating = store.tasks.filter { it.isRepeating }
         .sortedWith(compareByDescending<Task> { it.currentStreak(today) }.thenBy { it.title.lowercase() })
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
+        if (showHeader) item {
             Column(Modifier.padding(top = 24.dp, bottom = 8.dp)) {
                 Text("Streaks", style = MaterialTheme.typography.displaySmall)
                 Text(

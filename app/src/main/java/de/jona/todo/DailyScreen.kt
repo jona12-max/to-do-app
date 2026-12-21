@@ -67,6 +67,8 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 fun DailyScreen(
     store: Store,
     daily: DailyStore,
+    habits: HabitStore,
+    onToggleHabit: (Habit, LocalDate, Boolean) -> Unit,
     settings: AppSettings,
     onComplete: (Task) -> Unit,
     onClose: () -> Unit,
@@ -157,6 +159,40 @@ fun DailyScreen(
                     Spacer(Modifier.width(12.dp))
                     Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     Text("Erledigt", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+
+            // ---- Gewohnheiten ----
+            val habitList = habits.habits.filter { it.isOpenToday(today) || it.isDoneOn(today) }
+            if (habitList.isNotEmpty()) {
+                item { SectionTitle("Gewohnheiten") }
+                items(habitList, key = { "h" + it.id }) { habit ->
+                    val done = habit.isDoneOn(today)
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onToggleHabit(habit, today, false) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = done, onCheckedChange = { onToggleHabit(habit, today, false) })
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                habit.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                textDecoration = if (done) TextDecoration.LineThrough else null,
+                            )
+                            if (habit.anchor.isNotBlank()) {
+                                Text(
+                                    "Wenn: ${habit.anchor}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        val streak = habit.streak(today)
+                        Text(
+                            (if (streak.inDanger) "⚠️ " else "🔥 ") + streak.count,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
 

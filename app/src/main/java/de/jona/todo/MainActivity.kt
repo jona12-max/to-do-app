@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -36,7 +34,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,19 +48,23 @@ class MainActivity : ComponentActivity() {
         val store = Store.get(this)
         val daily = DailyStore.get(this)
         val settings = AppSettings.get(this)
+        val habits = HabitStore.get(this)
         setContent {
-            AppTheme { App(store, daily, settings) }
+            AppTheme { App(store, daily, settings, habits) }
         }
     }
 }
 
 @Composable
-fun App(store: Store, daily: DailyStore, settings: AppSettings) {
+fun App(store: Store, daily: DailyStore, settings: AppSettings, habits: HabitStore) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
     var showAddMetric by remember { mutableStateOf(false) }
     var showDaily by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Task?>(null) }
+    // Gewohnheit im Bearbeiten-Fenster: null = zu, "neu" = neue anlegen, sonst die ID
+    var habitSheet by remember { mutableStateOf<String?>(null) }
+    val haptic = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -79,34 +84,36 @@ fun App(store: Store, daily: DailyStore, settings: AppSettings) {
         }
     }
 
+    // Gewohnheit abhaken: kurzes Vibrieren als sofortige Belohnung, Meilensteine feiern,
+    // und bei einer Kette die nächste Gewohnheit vorschlagen.
+    val toggleHabit: (Habit, LocalDate, Boolean) -> Unit = { habit, day, mini ->
+        val wasDone = habit.isDoneOn(day)
+        val milestone = habits.toggle(habit, day, mini)
+        if (!wasDone) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            val next = habits.nextInChain(habit)
+            val message = when {
+                milestone != null -> "🎉 ${milestone}× „${habit.name}“ geschafft! Stark."
+                next != null -> "✓ ${habit.name}. Als Nächstes: ${next.name}"
+                habit.reward.isNotBlank() -> "✓ ${habit.name}. Gönn dir: ${habit.reward}"
+                else -> "✓ ${habit.name}"
+            }
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(message, withDismissAction = true)
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
-            floatingActionButton = {
-                when (tab) {
-                    0, 1 -> ExtendedFloatingActionButton(
-                        onClick = { showAdd = true },
-                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        text = { Text("Neue Aufgabe") },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    2 -> ExtendedFloatingActionButton(
-                        onClick = { showAddMetric = true },
-                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        text = { Text("Neuer Messwert") },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    else -> {}
-                }
-            },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     val items = listOf(
                         Triple("Aufgaben", Icons.Filled.Home, 0),
-                        Triple("Streaks", Icons.Filled.Star, 1),
+                        Triple("Gewohnheiten", Icons.Filled.Star, 1),
                         Triple("Werte", Icons.Filled.Favorite, 2),
                         Triple("Einstellungen", Icons.Filled.Settings, 3),
                     )
@@ -125,13 +132,24 @@ fun App(store: Store, daily: DailyStore, settings: AppSettings) {
             when (tab) {
                 0 -> TasksScreen(
                     store,
+                    habits,
                     onComplete = complete,
                     onEdit = { editing = it },
+                    onCompleteHabit = { h, mini -> toggleHabit(h, LocalDate.now(), mini) },
+                    onEditHabit = { habitSheet = it.id },
+                    onAdd = { showAdd = true },
                     onOpenDaily = { showDaily = true },
                     modifier = modifier,
                 )
-                1 -> StreaksScreen(store, modifier = modifier)
-                2 -> MetricsScreen(daily, modifier = modifier)
+                1 -> HabitsScreen(
+                    store,
+                    habits,
+                    onAdd = { habitSheet = "neu" },
+                    onEdit = { habitSheet = it.id },
+                    onToggle = toggleHabit,
+                    modifier = modifier,
+                )
+                2 -> MetricsScreen(daily, onAdd = { showAddMetric = true }, modifier = modifier)
                 else -> SettingsScreen(store, settings, modifier = modifier)
             }
         }
@@ -145,6 +163,8 @@ fun App(store: Store, daily: DailyStore, settings: AppSettings) {
             DailyScreen(
                 store = store,
                 daily = daily,
+                habits = habits,
+                onToggleHabit = toggleHabit,
                 settings = settings,
                 onComplete = complete,
                 onClose = { showDaily = false },
@@ -170,6 +190,15 @@ fun App(store: Store, daily: DailyStore, settings: AppSettings) {
                 store.update(task.copy(title = title.trim(), due = due, repeatDays = repeat))
                 editing = null
             },
+        )
+    }
+    habitSheet?.let { id ->
+        HabitSheet(
+            initial = habits.byId(id),
+            others = habits.habits.toList(),
+            onDismiss = { habitSheet = null },
+            onSave = { habits.save(it); habitSheet = null },
+            onDelete = { habits.delete(it); habitSheet = null },
         )
     }
     if (showAddMetric) {

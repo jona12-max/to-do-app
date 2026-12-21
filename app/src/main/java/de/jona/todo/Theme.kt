@@ -29,6 +29,17 @@ fun Urgency.colors(): Triple<Color, Color, Color> = when (this) {
     Urgency.LATER -> Triple(Green, GreenDeep, Color.White)
 }
 
+/** Farben der Gewohnheits-Karten im Karussell (Verlauf, Text). */
+val HabitColors = Triple(Color(0xFF7C66DC), Color(0xFF4C3BA8), Color.White)
+
+/** Farbe für eine Quote: ab 90 % grün, ab 80 % gelb, ab 50 % rot, darunter schwarz. */
+fun quotaColor(quota: Float): Color = when {
+    quota >= 0.9f -> Green
+    quota >= 0.8f -> YellowDeep
+    quota >= 0.5f -> Red
+    else -> Color(0xFF111111)
+}
+
 private val Accent = Color(0xFF5B5BD6)
 
 private val LightColors = lightColorScheme(

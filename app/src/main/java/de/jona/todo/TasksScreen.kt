@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -59,46 +60,69 @@ private val headerDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GER
 @Composable
 fun TasksScreen(
     store: Store,
+    habits: HabitStore,
     onComplete: (Task) -> Unit,
     onEdit: (Task) -> Unit,
+    onCompleteHabit: (Habit, Boolean) -> Unit,
+    onEditHabit: (Habit) -> Unit,
+    onAdd: () -> Unit,
     onOpenDaily: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val today = LocalDate.now()
     val open = store.tasks.filter { !it.done }.sortedBy { it.due }
+    // Karussell: überfällige Aufgaben zuerst, dann heutige Gewohnheiten und heute Fälliges, dann der Rest
+    val entries = (
+        open.map { CarouselEntry.TaskEntry(it) to it.due } +
+            habits.habits.filter { it.isOpenToday(today) }.map { CarouselEntry.HabitEntry(it) to today }
+        ).sortedBy { it.second }.map { it.first }
     val done = store.tasks.filter { it.done }.sortedByDescending { it.history.lastOrNull()?.date }
     var toDelete by remember { mutableStateOf<Task?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(bottom = 32.dp),
     ) {
         item { Header(today, open) }
 
         item {
-            if (open.isEmpty()) {
+            if (entries.isEmpty()) {
                 EmptyCard()
             } else {
                 RevolverCarousel(
-                    tasks = open,
+                    entries = entries,
                     today = today,
-                    onComplete = onComplete,
-                    onPostpone = store::postponeOneDay,
-                    onMoveToToday = store::moveToToday,
-                    onDelete = { toDelete = it },
-                    onEdit = onEdit,
+                    actions = CarouselActions(
+                        completeTask = onComplete,
+                        postponeTask = store::postponeOneDay,
+                        moveTaskToToday = store::moveToToday,
+                        editTask = onEdit,
+                        deleteTask = { toDelete = it },
+                        completeHabit = onCompleteHabit,
+                        restHabit = { habits.toggleRest(it) },
+                        editHabit = onEditHabit,
+                    ),
                     onSwipeUp = onOpenDaily,
                 )
             }
         }
 
         item {
-            // Zugang zur Tagesübersicht (alternativ im Karussell nach oben wischen)
-            Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
-                FilledTonalButton(onClick = onOpenDaily) {
+            // Die beiden Hauptknöpfe nebeneinander, damit nichts überlappt.
+            // Tagesübersicht geht alternativ mit Wisch nach oben im Karussell.
+            Row(
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilledTonalButton(onClick = onOpenDaily, modifier = Modifier.weight(1f).height(52.dp)) {
                     Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Tagesübersicht")
+                    Text("Mein Tag", maxLines = 1)
+                }
+                Button(onClick = onAdd, modifier = Modifier.weight(1f).height(52.dp)) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Neue Aufgabe", maxLines = 1)
                 }
             }
         }
@@ -185,7 +209,7 @@ private fun EmptyCard() {
         Spacer(Modifier.height(8.dp))
         Text("Alles erledigt!", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Tippe auf „Neue Aufgabe“, um etwas hinzuzufügen.",
+            "Tippe unten auf „Neue Aufgabe“, um etwas hinzuzufügen.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

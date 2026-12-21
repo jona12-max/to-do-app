@@ -62,31 +62,52 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** Ein Eintrag im Karussell: eine Aufgabe oder eine Gewohnheit, die heute ansteht. */
+sealed interface CarouselEntry {
+    val id: String
+
+    data class TaskEntry(val task: Task) : CarouselEntry {
+        override val id get() = "t" + task.id
+    }
+
+    data class HabitEntry(val habit: Habit) : CarouselEntry {
+        override val id get() = "h" + habit.id
+    }
+}
+
+/** Was man auf den Karten im Karussell tun kann. */
+class CarouselActions(
+    val completeTask: (Task) -> Unit,
+    val postponeTask: (Task) -> Unit,
+    val moveTaskToToday: (Task) -> Unit,
+    val editTask: (Task) -> Unit,
+    val deleteTask: (Task) -> Unit,
+    val completeHabit: (Habit, Boolean) -> Unit,
+    val restHabit: (Habit) -> Unit,
+    val editHabit: (Habit) -> Unit,
+)
+
 /**
- * Das "Revolver"-Karussell: Alle offenen Aufgaben stehen als Karten auf einem Kreis,
- * wie bei einem Karussell, das man leicht von oben sieht. Vorne ist die aktuelle Karte groß
- * und mit Text; die übrigen stehen kleiner im Hintergrund und zeigen nur ihre Farbe.
- * Seitlich wischen dreht das Karussell. Antippen einer hinteren Karte holt sie nach vorne.
+ * Das "Revolver"-Karussell: Alle offenen Aufgaben und heutigen Gewohnheiten stehen als Karten
+ * auf einem Kreis, wie bei einem Karussell, das man leicht von oben sieht. Vorne ist die aktuelle
+ * Karte groß und mit Text; die übrigen stehen kleiner im Hintergrund und zeigen nur ihre Farbe.
+ * Seitlich wischen dreht das Karussell, nach oben wischen öffnet die Tagesübersicht.
  */
 @Composable
 fun RevolverCarousel(
-    tasks: List<Task>,
+    entries: List<CarouselEntry>,
     today: LocalDate,
-    onComplete: (Task) -> Unit,
-    onPostpone: (Task) -> Unit,
-    onMoveToToday: (Task) -> Unit,
-    onDelete: (Task) -> Unit,
-    onEdit: (Task) -> Unit,
+    actions: CarouselActions,
     onSwipeUp: () -> Unit,
 ) {
-    val n = tasks.size
+    val n = entries.size
     // Position im Karussell: 0 = erste Karte vorne, 1 = zweite Karte vorne, ...
     val position = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cardWidth = maxWidth * 0.72f
-        val cardHeight = 330.dp
+        val cardWidth = maxWidth * 0.74f
+        val cardHeight = 360.dp
         val screen = LocalDensity.current
         val cardWidthPx = with(screen) { cardWidth.toPx() }
         val radiusPx = with(screen) { (maxWidth * 0.36f).toPx() }
@@ -109,7 +130,6 @@ fun RevolverCarousel(
                 Modifier
                     .fillMaxWidth()
                     .height(cardHeight * 1.25f)
-                    // Nach oben wischen öffnet die Tagesübersicht
                     .pointerInput(Unit) {
                         var total = 0f
                         detectVerticalDragGestures(
@@ -137,7 +157,7 @@ fun RevolverCarousel(
                     },
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                tasks.forEachIndexed { i, task ->
+                entries.forEachIndexed { i, entry ->
                     // Abstand dieser Karte zur vorderen Position, über den Kreis gerechnet
                     var d = ((i - p) % n + n) % n
                     if (d > n / 2f) d -= n
@@ -145,9 +165,9 @@ fun RevolverCarousel(
                     val depth = (cos(theta) + 1f) / 2f        // 1 = ganz vorne, 0 = ganz hinten
                     val scale = 0.42f + 0.58f * depth
                     val textAlpha = (1f - abs(d) * 2.5f).coerceIn(0f, 1f)
-                    val (base, deep, _) = task.urgency(today).colors()
+                    val (base, deep, _) = entry.colors(today)
 
-                    key(task.id) {
+                    key(entry.id) {
                         Box(
                             Modifier
                                 .zIndex(depth)
@@ -170,29 +190,26 @@ fun RevolverCarousel(
                                 }
                                 .then(
                                     if (i != front) {
-                                        Modifier.clickable { scope.launch { position.animateTo(p + d, spring(stiffness = Spring.StiffnessLow)) } }
+                                        Modifier.clickable {
+                                            scope.launch { position.animateTo(p + d, spring(stiffness = Spring.StiffnessLow)) }
+                                        }
                                     } else Modifier
                                 ),
                         ) {
                             if (i == front && textAlpha > 0f) {
-                                CardContent(
-                                    task = task,
-                                    today = today,
-                                    onComplete = { onComplete(task) },
-                                    onPostpone = { onPostpone(task) },
-                                    onMoveToToday = { onMoveToToday(task) },
-                                    onDelete = { onDelete(task) },
-                                    onEdit = { onEdit(task) },
-                                    modifier = Modifier.alpha(textAlpha),
-                                )
+                                val m = Modifier.alpha(textAlpha)
+                                when (entry) {
+                                    is CarouselEntry.TaskEntry -> TaskCardContent(entry.task, today, actions, m)
+                                    is CarouselEntry.HabitEntry -> HabitCardContent(entry.habit, today, actions, m)
+                                }
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
-                "${front + 1} von $n  ·  seitlich wischen zum Drehen, nach oben für den Tag",
+                "${front + 1} von $n  ·  seitlich wischen zum Drehen",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -201,37 +218,64 @@ fun RevolverCarousel(
     }
 }
 
-/** Inhalt der vorderen Karte: Fälligkeit, Titel, Wiederholung und Knöpfe. */
+fun CarouselEntry.colors(today: LocalDate): Triple<Color, Color, Color> = when (this) {
+    is CarouselEntry.TaskEntry -> task.urgency(today).colors()
+    is CarouselEntry.HabitEntry -> HabitColors
+}
+
+/** Kopfzeile einer Karte: Etikett links, Bearbeiten und Löschen rechts (ohne Überlappung). */
 @Composable
-private fun CardContent(
-    task: Task,
-    today: LocalDate,
-    onComplete: () -> Unit,
-    onPostpone: () -> Unit,
-    onMoveToToday: () -> Unit,
-    onDelete: () -> Unit,
-    onEdit: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val content = task.urgency(today).colors().third
-    Column(modifier.fillMaxSize().padding(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = content.copy(alpha = 0.18f)) {
-                Text(
-                    dueLabel(task, today),
-                    color = content,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Filled.Edit, contentDescription = "Bearbeiten", tint = content.copy(alpha = 0.8f))
-            }
-            IconButton(onClick = onDelete) {
+private fun CardHeader(label: String, content: Color, onEdit: () -> Unit, onDelete: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            shape = CircleShape,
+            color = content.copy(alpha = 0.18f),
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            Text(
+                label,
+                color = content,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        Spacer(Modifier.weight(0.01f))
+        IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Filled.Edit, contentDescription = "Bearbeiten", tint = content.copy(alpha = 0.8f))
+        }
+        if (onDelete != null) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Filled.Delete, contentDescription = "Löschen", tint = content.copy(alpha = 0.8f))
             }
         }
+    }
+}
+
+/** Farbiger Quoten-Balken: ab 90 % grün, ab 80 % gelb, ab 50 % rot, darunter schwarz. */
+@Composable
+fun QuotaBar(label: String, quota: Float, textColor: Color, track: Color) {
+    Column {
+        Row {
+            Text(label, color = textColor.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text("${(quota * 100).roundToInt()} %", color = textColor, style = MaterialTheme.typography.labelLarge)
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(track)) {
+            Box(
+                Modifier.fillMaxWidth(quota.coerceIn(0.02f, 1f)).height(10.dp).clip(CircleShape)
+                    .background(quotaColor(quota)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskCardContent(task: Task, today: LocalDate, actions: CarouselActions, modifier: Modifier) {
+    val content = task.urgency(today).colors().third
+    Column(modifier.fillMaxSize().padding(18.dp)) {
+        CardHeader(dueLabel(task, today), content, { actions.editTask(task) }, { actions.deleteTask(task) })
         Spacer(Modifier.weight(1f))
         Text(
             task.title,
@@ -251,10 +295,14 @@ private fun CardContent(
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
+            task.onTimeQuota()?.let {
+                Spacer(Modifier.height(10.dp))
+                QuotaBar("Pünktlich erledigt", it, content, content.copy(alpha = 0.2f))
+            }
         }
         Spacer(Modifier.weight(1f))
         Button(
-            onClick = onComplete,
+            onClick = { actions.completeTask(task) },
             modifier = Modifier.fillMaxWidth().height(50.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
         ) {
@@ -264,23 +312,77 @@ private fun CardContent(
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val border = BorderStroke(1.dp, content.copy(alpha = 0.6f))
-            val colors = ButtonDefaults.outlinedButtonColors(contentColor = content)
-            OutlinedButton(
-                onClick = onPostpone,
-                modifier = Modifier.weight(1f),
-                border = border,
-                colors = colors,
-            ) { Text("+1 Tag") }
+            SmallOutlined("+1 Tag", content, Modifier.weight(1f)) { actions.postponeTask(task) }
             // Vorziehen: nur sinnvoll, wenn die Aufgabe noch nicht heute (oder früher) fällig ist
             if (task.daysLeft(today) > 0) {
-                OutlinedButton(
-                    onClick = onMoveToToday,
-                    modifier = Modifier.weight(1f),
-                    border = border,
-                    colors = colors,
-                ) { Text("Auf heute") }
+                SmallOutlined("Auf heute", content, Modifier.weight(1f)) { actions.moveTaskToToday(task) }
             }
         }
     }
+}
+
+@Composable
+private fun HabitCardContent(habit: Habit, today: LocalDate, actions: CarouselActions, modifier: Modifier) {
+    val content = HabitColors.third
+    val streak = habit.streak(today)
+    val label = if (habit.isDaily) "Gewohnheit · täglich"
+    else "Gewohnheit · ${habit.doneInWeekOf(today)}/${habit.targetPerWeek} diese Woche"
+    Column(modifier.fillMaxSize().padding(18.dp)) {
+        CardHeader(label, content, { actions.editHabit(habit) }, null)
+        Spacer(Modifier.weight(1f))
+        if (habit.anchor.isNotBlank()) {
+            Text(
+                "Wenn: ${habit.anchor}",
+                color = content.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            habit.name,
+            style = MaterialTheme.typography.headlineMedium,
+            color = content,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            (if (streak.inDanger) "⚠️ " else "🔥 ") + "${streak.count} ${streak.unit}" +
+                (streak.jokersLeft?.let { "  ·  🃏 $it Joker" } ?: ""),
+            color = content.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        habit.quota(today)?.let {
+            Spacer(Modifier.height(10.dp))
+            QuotaBar("Quote 30 Tage (Ziel ${targetLabel(habit.targetPerWeek)})", it, content, content.copy(alpha = 0.2f))
+        }
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = { actions.completeHabit(habit, false) },
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
+        ) {
+            Icon(Icons.Filled.Check, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Geschafft")
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (habit.mini.isNotBlank()) {
+                SmallOutlined("Mini", content, Modifier.weight(1f)) { actions.completeHabit(habit, true) }
+            }
+            SmallOutlined("Heute Pause", content, Modifier.weight(1f)) { actions.restHabit(habit) }
+        }
+    }
+}
+
+@Composable
+private fun SmallOutlined(text: String, content: Color, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        border = BorderStroke(1.dp, content.copy(alpha = 0.6f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
+    ) { Text(text, maxLines = 1) }
 }

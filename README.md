@@ -6,6 +6,8 @@ Persönliche Android To-Do App mit wiederkehrenden Aufgaben und Streaks.
   (rot = überfällig, dunkelgelb = heute, hellgelb = in den nächsten 7 Tagen, grün = später)
 - Tagesübersicht (im Karussell nach oben wischen): Kalendertermine, fällige Aufgaben,
   tägliche Punkte zum Abhaken und Messwerte eintragen
+- Gewohnheiten mit Wochenziel, Quote, Jokern, Reife-Balken (66 Tage), Wenn-Dann-Anker,
+  Mini-Version, Belohnung und Ketten; erscheinen auch im Karussell
 - Eigene Messwerte (z. B. Gewicht, Blutdruck) mit Verlauf und Diagramm
 - Erinnerungen: Tagesübersicht, Sonntags-Wochenübersicht, überfällige Aufgaben
 - Einstellungen mit Update-Suche

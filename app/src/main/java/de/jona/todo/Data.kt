@@ -58,6 +58,13 @@ data class Task(
         return history.takeLastWhile { it.onTime }.size
     }
 
+    /** Anteil der letzten (bis zu 10) Erledigungen, die pünktlich waren. */
+    fun onTimeQuota(): Float? {
+        val recent = history.takeLast(10)
+        if (recent.isEmpty()) return null
+        return recent.count { it.onTime }.toFloat() / recent.size
+    }
+
     /** Längster Streak, der je erreicht wurde. */
     fun bestStreak(): Int {
         var best = 0
