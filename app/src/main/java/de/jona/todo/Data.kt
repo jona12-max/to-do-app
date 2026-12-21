@@ -115,6 +115,17 @@ class Store(context: Context) {
         update(task.copy(due = last.wasDue, done = false, history = task.history.dropLast(1)))
     }
 
+    /**
+     * Verschiebt eine Aufgabe um einen Tag nach hinten. Ist sie heute fällig oder überfällig,
+     * wird sie morgen fällig. Liegt sie schon in der Zukunft, kommt ein Tag dazu.
+     * Der Streak bleibt dabei erhalten.
+     */
+    fun postponeOneDay(task: Task) {
+        val today = LocalDate.now()
+        val base = if (task.due.isBefore(today)) today else task.due
+        update(task.copy(due = base.plusDays(1)))
+    }
+
     /** Zieht eine Aufgabe auf heute vor. */
     fun moveToToday(task: Task) = update(task.copy(due = LocalDate.now()))
 
