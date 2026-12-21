@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -68,7 +69,7 @@ fun App(store: Store) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (tab != 2) ExtendedFloatingActionButton(
                 onClick = { showAdd = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Neue Aufgabe") },
@@ -90,14 +91,20 @@ fun App(store: Store) {
                     icon = { Icon(Icons.Filled.Star, contentDescription = null) },
                     label = { Text("Streaks") },
                 )
+                NavigationBarItem(
+                    selected = tab == 2,
+                    onClick = { tab = 2 },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                    label = { Text("Einstellungen") },
+                )
             }
         },
     ) { padding ->
         val modifier = Modifier.padding(padding)
-        if (tab == 0) {
-            TasksScreen(store, onComplete = complete, modifier = modifier)
-        } else {
-            StreaksScreen(store, modifier = modifier)
+        when (tab) {
+            0 -> TasksScreen(store, onComplete = complete, modifier = modifier)
+            1 -> StreaksScreen(store, modifier = modifier)
+            else -> SettingsScreen(store, modifier = modifier)
         }
     }
 

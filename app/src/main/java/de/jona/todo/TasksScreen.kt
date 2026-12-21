@@ -2,10 +2,14 @@ package de.jona.todo
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,7 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
@@ -77,7 +85,7 @@ fun TasksScreen(store: Store, onComplete: (Task) -> Unit, modifier: Modifier = M
             } else {
                 val pager = rememberPagerState { open.size }
                 Carousel(open, pager, today, onComplete, store::moveToToday) { toDelete = it }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(4.dp))
                 PageDots(open, pager, today)
             }
         }
@@ -112,11 +120,10 @@ fun TasksScreen(store: Store, onComplete: (Task) -> Unit, modifier: Modifier = M
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Header(today: LocalDate, open: List<Task>) {
-    val overdue = open.count { it.urgency(today) == Urgency.OVERDUE }
-    val soon = open.count { it.urgency(today) == Urgency.SOON }
-    val later = open.size - overdue - soon
+    fun count(u: Urgency) = open.count { it.urgency(today) == u }
     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 20.dp)) {
         Text(
             today.format(headerDate),
@@ -125,10 +132,14 @@ private fun Header(today: LocalDate, open: List<Task>) {
         )
         Text("Deine Aufgaben", style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CountChip(overdue, "überfällig", Red)
-            CountChip(soon, "bald", YellowDeep)
-            CountChip(later, "später", Green)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CountChip(count(Urgency.OVERDUE), "überfällig", Red)
+            CountChip(count(Urgency.TODAY), "heute", Amber)
+            CountChip(count(Urgency.WEEK), "diese Woche", YellowDeep)
+            CountChip(count(Urgency.LATER), "später", Green)
         }
     }
 }
@@ -147,6 +158,9 @@ private fun CountChip(count: Int, label: String, color: Color) {
 /**
  * Das "Revolver"-Karussell: Karten lassen sich seitlich wischen.
  * Die mittlere Karte ist groß, die Nachbarn sind kleiner, leicht gedreht und blasser.
+ * Dahinter liegt ein Kreis wie eine Revolvertrommel: jede Aufgabe ist ein farbiges Stück,
+ * die aktuelle Aufgabe steht oben. So sieht man auf einen Blick, wie viele rote,
+ * gelbe und grüne Aufgaben es gibt. Der Kreis dreht sich beim Wischen mit.
  */
 @Composable
 private fun Carousel(
@@ -157,30 +171,70 @@ private fun Carousel(
     onMoveToToday: (Task) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
-    HorizontalPager(
-        state = pager,
-        contentPadding = PaddingValues(horizontal = 40.dp),
-        pageSpacing = 4.dp,
-        key = { tasks[it].id },
-    ) { page ->
-        val task = tasks[page]
-        val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
-        TaskCard(
-            task = task,
-            today = today,
-            onComplete = { onComplete(task) },
-            onMoveToToday = { onMoveToToday(task) },
-            onDelete = { onDelete(task) },
-            modifier = Modifier.graphicsLayer {
-                val f = 1f - offset.absoluteValue
-                val scale = 0.86f + 0.14f * f
-                scaleX = scale
-                scaleY = scale
-                alpha = 0.55f + 0.45f * f
-                rotationY = offset * 14f
-                cameraDistance = 12f * density
-            },
-        )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val radius = minOf(maxWidth / 2 - 10.dp, 190.dp)
+        val cardHeight = radius * 2 - 64.dp
+        val ringTrack = MaterialTheme.colorScheme.surfaceVariant
+        val colors = tasks.map { it.urgency(today).colors().first }
+        Box(
+            Modifier.fillMaxWidth().height(radius * 2 + 28.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.matchParentSize()) {
+                val r = radius.toPx()
+                val thin = 14.dp.toPx()
+                val thick = 24.dp.toPx()
+                val c = center
+                drawCircle(ringTrack, radius = r, center = c, style = Stroke(thick))
+                val n = colors.size
+                val step = 360f / n
+                val gap = minOf(4f, step * 0.3f)
+                val position = pager.currentPage + pager.currentPageOffsetFraction
+                colors.forEachIndexed { i, color ->
+                    val mid = -90f + (i - position) * step
+                    val isCurrent = i == pager.currentPage
+                    val w = if (isCurrent) thick else thin
+                    drawArc(
+                        color = if (isCurrent) color else color.copy(alpha = 0.85f),
+                        startAngle = mid - (step - gap) / 2f,
+                        sweepAngle = if (n == 1) 359.9f else step - gap,
+                        useCenter = false,
+                        topLeft = Offset(c.x - r, c.y - r),
+                        size = Size(r * 2, r * 2),
+                        style = Stroke(w, cap = StrokeCap.Round),
+                    )
+                }
+                // Kleiner Zeiger oben, der auf die aktuelle Aufgabe zeigt
+                drawCircle(Color.White, radius = 4.dp.toPx(), center = Offset(c.x, c.y - r))
+            }
+            HorizontalPager(
+                state = pager,
+                contentPadding = PaddingValues(horizontal = 48.dp),
+                pageSpacing = 4.dp,
+                key = { tasks[it].id },
+            ) { page ->
+                val task = tasks[page]
+                val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                TaskCard(
+                    task = task,
+                    today = today,
+                    onComplete = { onComplete(task) },
+                    onMoveToToday = { onMoveToToday(task) },
+                    onDelete = { onDelete(task) },
+                    modifier = Modifier
+                        .height(cardHeight)
+                        .graphicsLayer {
+                            val f = 1f - offset.absoluteValue
+                            val scale = 0.86f + 0.14f * f
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 0.55f + 0.45f * f
+                            rotationY = offset * 14f
+                            cameraDistance = 12f * density
+                        },
+                )
+            }
+        }
     }
 }
 
@@ -200,10 +254,9 @@ private fun TaskCard(
     Column(
         modifier
             .fillMaxWidth()
-            .height(340.dp)
             .clip(RoundedCornerShape(32.dp))
             .background(Brush.linearGradient(listOf(top, bottom)))
-            .padding(24.dp),
+            .padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = content.copy(alpha = 0.18f)) {

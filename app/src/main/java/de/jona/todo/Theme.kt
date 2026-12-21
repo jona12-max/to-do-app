@@ -13,8 +13,10 @@ import androidx.compose.ui.unit.sp
 // Farben für die Dringlichkeit der Aufgaben
 val Red = Color(0xFFE5484D)
 val RedDeep = Color(0xFFB4232A)
-val Yellow = Color(0xFFFFC53D)
-val YellowDeep = Color(0xFFF59E0B)
+val Amber = Color(0xFFF97316)       // dunkelgelb, fast rot: heute fällig
+val AmberDeep = Color(0xFFE0480C)
+val Yellow = Color(0xFFFDE68A)      // hellgelb: in den nächsten 7 Tagen
+val YellowDeep = Color(0xFFFACC15)
 val Green = Color(0xFF30A46C)
 val GreenDeep = Color(0xFF18794E)
 val Ink = Color(0xFF1B1B1F)
@@ -22,7 +24,8 @@ val Ink = Color(0xFF1B1B1F)
 /** Hauptfarbe, Verlaufsfarbe und Textfarbe einer Karte je nach Dringlichkeit. */
 fun Urgency.colors(): Triple<Color, Color, Color> = when (this) {
     Urgency.OVERDUE -> Triple(Red, RedDeep, Color.White)
-    Urgency.SOON -> Triple(Yellow, YellowDeep, Ink)
+    Urgency.TODAY -> Triple(Amber, AmberDeep, Color.White)
+    Urgency.WEEK -> Triple(Yellow, YellowDeep, Ink)
     Urgency.LATER -> Triple(Green, GreenDeep, Color.White)
 }
 

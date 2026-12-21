@@ -8,11 +8,14 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
-/** Wie dringend eine Aufgabe ist. Bestimmt die Farbe der Karte. */
-enum class Urgency { OVERDUE, SOON, LATER }
+/**
+ * Wie dringend eine Aufgabe ist:
+ * überfällig (rot), heute fällig (dunkelgelb), in den nächsten 7 Tagen (hellgelb), später (grün).
+ */
+enum class Urgency { OVERDUE, TODAY, WEEK, LATER }
 
-/** Ab wie vielen Tagen bis zur Fälligkeit eine Aufgabe als "bald fällig" (gelb) gilt. */
-const val SOON_DAYS = 2
+/** Bis zu so vielen Tagen bis zur Fälligkeit gilt eine Aufgabe als "diese Woche" (hellgelb). */
+const val WEEK_DAYS = 7
 
 /**
  * Ein Eintrag im Verlauf: an diesem Tag erledigt, ob es pünktlich war,
@@ -40,7 +43,8 @@ data class Task(
         val left = daysLeft(today)
         return when {
             left < 0 -> Urgency.OVERDUE
-            left <= SOON_DAYS -> Urgency.SOON
+            left == 0 -> Urgency.TODAY
+            left <= WEEK_DAYS -> Urgency.WEEK
             else -> Urgency.LATER
         }
     }
