@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,6 +76,8 @@ fun RevolverCarousel(
     onPostpone: (Task) -> Unit,
     onMoveToToday: (Task) -> Unit,
     onDelete: (Task) -> Unit,
+    onEdit: (Task) -> Unit,
+    onSwipeUp: () -> Unit,
 ) {
     val n = tasks.size
     // Position im Karussell: 0 = erste Karte vorne, 1 = zweite Karte vorne, ...
@@ -105,6 +109,17 @@ fun RevolverCarousel(
                 Modifier
                     .fillMaxWidth()
                     .height(cardHeight * 1.25f)
+                    // Nach oben wischen öffnet die Tagesübersicht
+                    .pointerInput(Unit) {
+                        var total = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = { if (total < -60.dp.toPx()) onSwipeUp() },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            total += dragAmount
+                        }
+                    }
                     .pointerInput(n) {
                         val tracker = VelocityTracker()
                         detectHorizontalDragGestures(
@@ -167,6 +182,7 @@ fun RevolverCarousel(
                                     onPostpone = { onPostpone(task) },
                                     onMoveToToday = { onMoveToToday(task) },
                                     onDelete = { onDelete(task) },
+                                    onEdit = { onEdit(task) },
                                     modifier = Modifier.alpha(textAlpha),
                                 )
                             }
@@ -176,7 +192,7 @@ fun RevolverCarousel(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "${front + 1} von $n  ·  zum Drehen seitlich wischen",
+                "${front + 1} von $n  ·  seitlich wischen zum Drehen, nach oben für den Tag",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -194,6 +210,7 @@ private fun CardContent(
     onPostpone: () -> Unit,
     onMoveToToday: () -> Unit,
     onDelete: () -> Unit,
+    onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val content = task.urgency(today).colors().third
@@ -208,6 +225,9 @@ private fun CardContent(
                 )
             }
             Spacer(Modifier.weight(1f))
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Filled.Edit, contentDescription = "Bearbeiten", tint = content.copy(alpha = 0.8f))
+            }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.Delete, contentDescription = "Löschen", tint = content.copy(alpha = 0.8f))
             }

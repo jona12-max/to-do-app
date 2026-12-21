@@ -74,8 +74,18 @@ data class Task(
  * Speichert alle Aufgaben lokal auf dem Handy (als JSON-Text in den
  * App-Einstellungen). Kein Internet und kein Konto nötig.
  */
-class Store(context: Context) {
+class Store private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("daten", Context.MODE_PRIVATE)
+
+    companion object {
+        @Volatile private var instance: Store? = null
+
+        /** Es gibt nur einen Speicher für die ganze App (auch für Benachrichtigungen). */
+        fun get(context: Context): Store =
+            instance ?: synchronized(this) {
+                instance ?: Store(context.applicationContext).also { instance = it }
+            }
+    }
 
     val tasks = mutableStateListOf<Task>().apply { addAll(load()) }
 

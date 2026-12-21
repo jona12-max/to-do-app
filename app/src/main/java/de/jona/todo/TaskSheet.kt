@@ -41,19 +41,23 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val pickedDate = DateTimeFormatter.ofPattern("EE, d. MMM", Locale.GERMAN)
 
-/** Das Fenster, das von unten hochfährt, um eine neue Aufgabe anzulegen. */
+/**
+ * Das Fenster, das von unten hochfährt, um eine Aufgabe anzulegen
+ * oder (wenn [initial] gesetzt ist) zu bearbeiten.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AddTaskSheet(onDismiss: () -> Unit, onSave: (String, LocalDate, Int?) -> Unit) {
+fun TaskSheet(initial: Task? = null, onDismiss: () -> Unit, onSave: (String, LocalDate, Int?) -> Unit) {
     val today = LocalDate.now()
-    var title by rememberSaveable { mutableStateOf("") }
-    var due by remember { mutableStateOf(today) }
-    var repeat by rememberSaveable { mutableStateOf(false) }
-    var repeatDays by rememberSaveable { mutableIntStateOf(7) }
+    var title by rememberSaveable { mutableStateOf(initial?.title ?: "") }
+    var due by remember { mutableStateOf(initial?.due ?: today) }
+    var repeat by rememberSaveable { mutableStateOf(initial?.repeatDays != null) }
+    var repeatDays by rememberSaveable { mutableIntStateOf(initial?.repeatDays ?: 7) }
     var showPicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -67,7 +71,7 @@ fun AddTaskSheet(onDismiss: () -> Unit, onSave: (String, LocalDate, Int?) -> Uni
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp),
         ) {
-            Text("Neue Aufgabe", style = MaterialTheme.typography.headlineSmall)
+            Text(if (initial == null) "Neue Aufgabe" else "Aufgabe bearbeiten", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(16.dp))
             OutlinedTextField(
                 value = title,
@@ -92,6 +96,24 @@ fun AddTaskSheet(onDismiss: () -> Unit, onSave: (String, LocalDate, Int?) -> Uni
                     onClick = { showPicker = true },
                     label = { Text(if (custom) due.format(pickedDate) else "Datum wählen …") },
                 )
+            }
+            Spacer(Modifier.height(8.dp))
+            // Oder: in wie vielen Tagen
+            val days = ChronoUnit.DAYS.between(today, due).toInt()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(onClick = { due = due.minusDays(1) }) { Text("–") }
+                Text(
+                    when {
+                        days == 0 -> "heute"
+                        days == 1 -> "in 1 Tag"
+                        days > 1 -> "in $days Tagen"
+                        days == -1 -> "seit 1 Tag überfällig"
+                        else -> "seit ${-days} Tagen überfällig"
+                    } + "  ·  " + due.format(pickedDate),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                FilledTonalIconButton(onClick = { due = due.plusDays(1) }) { Text("+") }
             }
 
             Spacer(Modifier.height(20.dp))

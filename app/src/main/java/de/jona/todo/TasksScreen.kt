@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,7 +57,13 @@ import java.util.Locale
 private val headerDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
 
 @Composable
-fun TasksScreen(store: Store, onComplete: (Task) -> Unit, modifier: Modifier = Modifier) {
+fun TasksScreen(
+    store: Store,
+    onComplete: (Task) -> Unit,
+    onEdit: (Task) -> Unit,
+    onOpenDaily: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val today = LocalDate.now()
     val open = store.tasks.filter { !it.done }.sortedBy { it.due }
     val done = store.tasks.filter { it.done }.sortedByDescending { it.history.lastOrNull()?.date }
@@ -78,7 +86,20 @@ fun TasksScreen(store: Store, onComplete: (Task) -> Unit, modifier: Modifier = M
                     onPostpone = store::postponeOneDay,
                     onMoveToToday = store::moveToToday,
                     onDelete = { toDelete = it },
+                    onEdit = onEdit,
+                    onSwipeUp = onOpenDaily,
                 )
+            }
+        }
+
+        item {
+            // Zugang zur Tagesübersicht (alternativ im Karussell nach oben wischen)
+            Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+                FilledTonalButton(onClick = onOpenDaily) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Tagesübersicht")
+                }
             }
         }
 

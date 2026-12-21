@@ -1,6 +1,20 @@
 package de.jona.todo
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.Alignment
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +91,7 @@ private suspend fun checkForUpdate(): UpdateState = withContext(Dispatchers.IO) 
 }
 
 @Composable
-fun SettingsScreen(store: Store, modifier: Modifier = Modifier) {
+fun SettingsScreen(store: Store, settings: AppSettings, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
@@ -132,6 +146,10 @@ fun SettingsScreen(store: Store, modifier: Modifier = Modifier) {
             }
         }
 
+        NotificationSection(settings)
+
+        CalendarSection(settings)
+
         Section("Aufgaben") {
             val open = store.tasks.count { !it.done }
             val done = store.tasks.count { it.done }
@@ -166,5 +184,121 @@ private fun Section(title: String, content: @Composable () -> Unit) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
         content()
+    }
+}
+
+/** Eine Erinnerung: Schalter, Beschreibung und Uhrzeit. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderRow(
+    title: String,
+    description: String,
+    enabled: Boolean,
+    minutes: Int,
+    onEnabled: (Boolean) -> Unit,
+    onMinutes: (Int) -> Unit,
+) {
+    var pickTime by remember { mutableStateOf(false) }
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = enabled, onCheckedChange = onEnabled)
+        }
+        if (enabled) {
+            TextButton(onClick = { pickTime = true }) { Text("Uhrzeit: ${formatMinutes(minutes)} ändern") }
+        }
+    }
+    if (pickTime) {
+        val state = rememberTimePickerState(initialHour = minutes / 60, initialMinute = minutes % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { pickTime = false },
+            confirmButton = {
+                TextButton(onClick = { onMinutes(state.hour * 60 + state.minute); pickTime = false }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Abbrechen") } },
+            text = { TimePicker(state = state) },
+        )
+    }
+}
+
+@Composable
+private fun NotificationSection(settings: AppSettings) {
+    val context = LocalContext.current
+    // Merkt sich, welche Erinnerung nach der Erlaubnis-Abfrage eingeschaltet werden soll
+    var pending by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pending?.invoke(granted)
+        pending = null
+    }
+    val reschedule = { Reminders.scheduleAll(context) }
+
+    // Schaltet ein und fragt vorher (ab Android 13) nach der Erlaubnis für Benachrichtigungen
+    fun enable(on: Boolean, apply: (Boolean) -> Unit) {
+        val needsPermission = on && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pending = { granted -> if (granted) { apply(true); reschedule() } }
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            apply(on)
+            reschedule()
+        }
+    }
+
+    Section("Benachrichtigungen") {
+        ReminderRow(
+            "Tagesübersicht",
+            "Jeden Morgen: was heute fällig ist und deine täglichen Punkte",
+            settings.dailyOn, settings.dailyMinutes,
+            onEnabled = { enable(it) { v -> settings.dailyOn = v } },
+            onMinutes = { settings.dailyMinutes = it; reschedule() },
+        )
+        ReminderRow(
+            "Wochenübersicht",
+            "Jeden Sonntag: was in der nächsten Woche ansteht",
+            settings.weeklyOn, settings.weeklyMinutes,
+            onEnabled = { enable(it) { v -> settings.weeklyOn = v } },
+            onMinutes = { settings.weeklyMinutes = it; reschedule() },
+        )
+        ReminderRow(
+            "Überfällige Aufgaben",
+            "Täglich eine Erinnerung, falls etwas überfällig ist",
+            settings.overdueOn, settings.overdueMinutes,
+            onEnabled = { enable(it) { v -> settings.overdueOn = v } },
+            onMinutes = { settings.overdueMinutes = it; reschedule() },
+        )
+        Text(
+            "Erinnerungen kommen ungefähr zur gewählten Zeit (Android bündelt sie manchmal, um Akku zu sparen).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
+    }
+}
+
+@Composable
+private fun CalendarSection(settings: AppSettings) {
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        settings.calendarOn = granted
+    }
+    Section("Kalender") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Termine in der Tagesübersicht", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Zeigt die heutigen Termine aus dem Kalender deines Handys (nur lesen).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.calendarOn,
+                onCheckedChange = { on ->
+                    if (on) permission.launch(Manifest.permission.READ_CALENDAR) else settings.calendarOn = false
+                },
+            )
+        }
     }
 }
